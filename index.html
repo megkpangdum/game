@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EcoSort AR — ภารกิจกู้โลก (โหมดปริศนา)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --sky-top:#8FE3F0; --sky-bottom:#D9F6EC;
+    --leaf:#3FAE73; --soil:#B4713B; --ash:#6B7686; --danger:#8B5FBF;
+    --sun:#FFC94A; --ink:#1F2A2E; --card:#FFFFFFEE; --bad:#E85D5D; --good:#2C8F5C;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;overflow:hidden;font-family:'Nunito',sans-serif;background:var(--ink);}
+  #stage{position:relative;width:100vw;height:100vh;background:linear-gradient(180deg,var(--sky-top),var(--sky-bottom));}
+  video{display:none;}
+  canvas#gameCanvas{width:100%;height:100%;display:block;}
+
+  .hud{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;font-family:'Baloo 2',sans-serif;z-index:5;}
+  .pill{background:var(--card);backdrop-filter:blur(6px);border-radius:999px;padding:8px 18px;box-shadow:0 4px 14px rgba(0,0,0,.15);display:flex;align-items:center;gap:8px;color:var(--ink);pointer-events:auto;}
+  .pill b{font-size:18px;}
+  .title-badge{position:absolute;top:14px;left:50%;transform:translateX(-50%);font-family:'Baloo 2',sans-serif;font-weight:800;font-size:20px;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.25);background:linear-gradient(135deg,var(--leaf),var(--good));padding:8px 20px;border-radius:16px;z-index:5;pointer-events:none;white-space:nowrap;}
+
+  #hintBtn{border:none;font-family:'Baloo 2',sans-serif;font-weight:700;cursor:pointer;background:linear-gradient(135deg,var(--sun),#FFA53E);color:#5A3A00;border-radius:999px;padding:8px 16px;box-shadow:0 4px 10px rgba(255,165,62,.4);}
+  #hintBtn:disabled{opacity:.4;cursor:not-allowed;}
+
+  #camSelectWrap{position:absolute;bottom:16px;left:14px;z-index:6;}
+  #camSelect{background:var(--card);border:none;border-radius:10px;padding:6px 10px;font-family:'Nunito',sans-serif;font-weight:700;color:var(--ink);box-shadow:0 4px 10px rgba(0,0,0,.15);}
+  #hint{position:absolute;bottom:16px;right:14px;z-index:6;background:var(--card);border-radius:14px;padding:10px 16px;font-size:13px;color:var(--ink);max-width:230px;line-height:1.5;box-shadow:0 4px 10px rgba(0,0,0,.15);}
+
+  .overlay{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:rgba(20,40,45,.55);backdrop-filter:blur(3px);}
+  .card{background:var(--card);border-radius:26px;padding:30px 36px;max-width:520px;width:90%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.35);color:var(--ink);}
+  .card h1{font-family:'Baloo 2',sans-serif;font-size:26px;margin:0 0 6px;color:var(--good);}
+  .card p{line-height:1.6;font-size:14px;margin:8px 0;}
+  button.big{font-family:'Baloo 2',sans-serif;font-weight:700;font-size:18px;background:linear-gradient(135deg,var(--sun),#FFA53E);border:none;color:#5A3A00;padding:12px 32px;border-radius:999px;cursor:pointer;box-shadow:0 8px 18px rgba(255,165,62,.45);transition:transform .15s ease;margin:8px;}
+  button.big:hover{transform:translateY(-2px) scale(1.03);}
+  button.big.ghost{background:#fff;color:var(--good);border:2px solid var(--good);box-shadow:none;}
+
+  .stageGrid{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:16px 0;}
+  .stageCard{background:#fff;border:3px solid var(--leaf);border-radius:18px;padding:14px 18px;cursor:pointer;min-width:120px;transition:transform .15s;}
+  .stageCard:hover{transform:translateY(-3px);}
+  .stageCard h3{font-family:'Baloo 2',sans-serif;margin:4px 0;font-size:16px;color:var(--ink);}
+  .stars{font-size:18px;color:#FFC94A;letter-spacing:2px;}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="inputVideo" playsinline></video>
+  <canvas id="gameCanvas"></canvas>
+
+  <div class="title-badge" id="titleBadge">🌍 EcoSort AR — ภารกิจกู้โลก</div>
+
+  <div class="hud">
+    <div class="pill">🎯 <b id="stageLbl">ด่าน 1</b></div>
+    <div class="pill">🏆 <b id="scorePill">0</b></div>
+    <div class="pill">
+      <button id="hintBtn">💡 คำใบ้ (<span id="hintCount">2</span>)</button>
+    </div>
+  </div>
+
+  <div id="camSelectWrap"><select id="camSelect"><option>กำลังค้นหากล้อง...</option></select></div>
+  <div id="hint">✋ กำมือ (หยิบ) ของจากถาดด้านบน แล้วพามาปล่อยที่ถังให้ตรงประเภท — คิดให้ดีก่อนปล่อย!</div>
+
+  <!-- Stage select / start -->
+  <div class="overlay" id="startOverlay">
+    <div class="card">
+      <h1>ภารกิจกู้โลก: ปริศนาแยกขยะ</h1>
+      <p>เลือกด่านที่จะเล่น — แต่ละด่านมีของให้แยกครบชุด ไม่มีเวลาจำกัด แต่ทุกครั้งที่ใส่ผิดถัง จะเสียดาว ⭐ คิดให้ดีก่อนปล่อยมือ!</p>
+      <div class="stageGrid" id="stageGrid"></div>
+    </div>
+  </div>
+
+  <!-- Stage clear -->
+  <div class="overlay hidden" id="clearOverlay">
+    <div class="card">
+      <h1 id="clearTitle">ผ่านด่าน! 🎉</h1>
+      <div class="stars" id="clearStars">⭐⭐⭐</div>
+      <p id="clearDetail"></p>
+      <button class="big ghost" id="backToMapBtn">กลับหน้าเลือกด่าน</button>
+      <button class="big" id="nextStageBtn">ด่านต่อไป ▶</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script>
+/* ============================================================
+   EcoSort AR — Puzzle Mode
+   Gesture: pinch (thumb tip near index tip) = grab a card
+   No time pressure — planning & knowledge based
+============================================================ */
+
+const videoEl = document.getElementById('inputVideo');
+const canvas  = document.getElementById('gameCanvas');
+const ctx     = canvas.getContext('2d');
+const camSelect = document.getElementById('camSelect');
+const scorePill = document.getElementById('scorePill');
+const stageLbl  = document.getElementById('stageLbl');
+const hintBtn   = document.getElementById('hintBtn');
+const hintCountEl = document.getElementById('hintCount');
+const startOverlay = document.getElementById('startOverlay');
+const clearOverlay = document.getElementById('clearOverlay');
+const clearTitle = document.getElementById('clearTitle');
+const clearStars = document.getElementById('clearStars');
+const clearDetail = document.getElementById('clearDetail');
+const stageGrid = document.getElementById('stageGrid');
+
+let W=0,H=0;
+function resize(){ W=canvas.width=window.innerWidth; H=canvas.height=window.innerHeight; }
+window.addEventListener('resize', resize); resize();
+
+/* ---------------- Bin definitions ---------------- */
+const BIN_DEFS = {
+  recycle: {label:'รีไซเคิล', icon:'♻️', color:'#3FAE73'},
+  organic: {label:'อินทรีย์', icon:'🍂', color:'#B4713B'},
+  general: {label:'ทั่วไป',   icon:'🗑️', color:'#6B7686'},
+  hazard:  {label:'อันตราย',  icon:'⚠️', color:'#8B5FBF'},
+};
+
+/* ---------------- Stage data ----------------
+   Each item: emoji, cat (true bin), note (shown briefly on wrong answer as a learning tip) */
+const STAGES = [
+  { name:'ของใช้ในบ้าน', bins:['recycle','organic','general'], hints:2,
+    items:[
+      {e:'🧴',cat:'recycle',note:'ขวดพลาสติกสะอาด รีไซเคิลได้'},
+      {e:'📄',cat:'recycle',note:'กระดาษสะอาด นำไปรีไซเคิลได้'},
+      {e:'🍌',cat:'organic',note:'เปลือกผลไม้ ย่อยสลายได้'},
+      {e:'🥬',cat:'organic',note:'เศษผัก ทำปุ๋ยได้'},
+      {e:'🧻',cat:'general',note:'ทิชชู่ใช้แล้ว ปนเปื้อน ทิ้งทั่วไป'},
+      {e:'🖊️',cat:'general',note:'ปากกาเป็นวัสดุผสม แยกยาก ทิ้งทั่วไป'},
+    ]},
+  { name:'ในครัว (มีของหลอกด้วยนะ)', bins:['recycle','organic','general'], hints:2,
+    items:[
+      {e:'🥫',cat:'recycle',note:'กระป๋องโลหะ รีไซเคิลได้'},
+      {e:'🍾',cat:'recycle',note:'ขวดแก้ว รีไซเคิลได้'},
+      {e:'🍎',cat:'organic',note:'เศษผลไม้ ย่อยสลายได้'},
+      {e:'🥕',cat:'organic',note:'เศษผัก ย่อยสลายได้'},
+      {e:'🥛',cat:'general',note:'กล่องนมเคลือบฟอยล์ วัสดุผสม แยกยาก ทิ้งทั่วไป (คนมักเข้าใจผิดว่ารีไซเคิลได้!)'},
+      {e:'🥡',cat:'general',note:'กล่องโฟมเปื้อนอาหาร ทิ้งทั่วไป'},
+      {e:'🧦',cat:'general',note:'ผ้า/สิ่งทอ ไม่ใช่รีไซเคิลทั่วไป'},
+      {e:'🥚',cat:'organic',note:'เปลือกไข่ ย่อยสลายได้'},
+    ]},
+  { name:'ภารกิจพิเศษ: ขยะอันตราย', bins:['recycle','organic','general','hazard'], hints:3,
+    items:[
+      {e:'🔋',cat:'hazard',note:'ถ่านไฟฉาย มีสารเคมี ต้องทิ้งจุดรับขยะอันตราย'},
+      {e:'💡',cat:'hazard',note:'หลอดไฟ มีสารปรอท เป็นขยะอันตราย'},
+      {e:'🧪',cat:'hazard',note:'สารเคมี/ยาหมดอายุ เป็นขยะอันตราย'},
+      {e:'🧴',cat:'recycle',note:'ขวดพลาสติกสะอาด รีไซเคิลได้'},
+      {e:'📄',cat:'recycle',note:'กระดาษสะอาด รีไซเคิลได้'},
+      {e:'🍂',cat:'organic',note:'ใบไม้แห้ง ย่อยสลายได้'},
+      {e:'🥛',cat:'general',note:'กล่องนมเคลือบฟอยล์ วัสดุผสม ทิ้งทั่วไป'},
+      {e:'🖊️',cat:'general',note:'ปากกา วัสดุผสม ทิ้งทั่วไป'},
+      {e:'🥫',cat:'recycle',note:'กระป๋องโลหะ รีไซเคิลได้'},
+    ]},
+];
+
+let stageStars = [0,0,0];
+let curStageIdx = 0;
+let curStage = null;
+let cards = [];        // active item cards in tray
+let score = 0;
+let mistakes = 0;
+let hintsLeft = 0;
+let floaters = [];
+let particles = [];
+let heldCard = null;
+
+let handPoint = null;
+let pinching = false;
+const PINCH_THRESH = 0.055;
+
+/* ---------------- Layout helpers ---------------- */
+function getBins(){
+  const keys = curStage.bins;
+  const binW = Math.min(170, (W-40)/keys.length - 12);
+  const binH = 90;
+  const totalW = keys.length*binW + (keys.length-1)*16;
+  const startX = (W-totalW)/2;
+  return keys.map((k,i)=>({
+    key:k, ...BIN_DEFS[k],
+    x:startX+i*(binW+16), y:H-binH-14, w:binW, h:binH
+  }));
+}
+function layoutTray(){
+  const cols = Math.min(4, cards.length) || 1;
+  const cardSize = 76;
+  const gapX = 26, gapY = 22;
+  const rows = Math.ceil(cards.length/cols);
+  const totalW = cols*cardSize + (cols-1)*gapX;
+  const startX = (W-totalW)/2;
+  const startY = 110;
+  cards.forEach((c,i)=>{
+    if(c.placed) return;
+    const col = i%cols, row = Math.floor(i/cols);
+    c.homeX = startX + col*(cardSize+gapX) + cardSize/2;
+    c.homeY = startY + row*(cardSize+gapY) + cardSize/2;
+    if(!c.grabbed){ c.x = c.homeX; c.y = c.homeY; }
+  });
+}
+
+/* ---------------- Setup stage ---------------- */
+function loadStage(idx){
+  curStageIdx = idx;
+  curStage = STAGES[idx];
+  score = 0; mistakes = 0; hintsLeft = curStage.hints;
+  cards = curStage.items.map((it,i)=>({
+    id:i, e:it.e, cat:it.cat, note:it.note,
+    x:0,y:0, homeX:0, homeY:0, grabbed:false, placed:false, wrongFlash:0, hintFlash:0
+  }));
+  layoutTray();
+  stageLbl.textContent = `ด่าน ${idx+1}: ${curStage.name}`;
+  scorePill.textContent = score;
+  hintCountEl.textContent = hintsLeft;
+  hintBtn.disabled = hintsLeft<=0;
+  startOverlay.classList.add('hidden');
+  clearOverlay.classList.add('hidden');
+  running = true;
+}
+
+function buildStageMenu(){
+  stageGrid.innerHTML = '';
+  STAGES.forEach((s,i)=>{
+    const div = document.createElement('div');
+    div.className='stageCard';
+    const starStr = '⭐'.repeat(stageStars[i]) + '☆'.repeat(3-stageStars[i]);
+    div.innerHTML = `<h3>ด่าน ${i+1}</h3><div>${s.name}</div><div class="stars">${starStr}</div>`;
+    div.addEventListener('click', ()=> loadStage(i));
+    stageGrid.appendChild(div);
+  });
+}
+
+/* ---------------- Scoring / feedback ---------------- */
+function addFloater(text,x,y,color){ floaters.push({text,x,y,life:1,color}); }
+function addParticles(x,y,color){
+  for(let i=0;i<14;i++){
+    const a=Math.random()*Math.PI*2, sp=60+Math.random()*90;
+    particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:1,color});
+  }
+}
+
+function resolveDrop(card, bin){
+  if(bin.key === card.cat){
+    card.placed = true;
+    score += 10;
+    addFloater('+10 ✅', bin.x+bin.w/2, bin.y, '#2C8F5C');
+    addParticles(bin.x+bin.w/2, bin.y, bin.color);
+  } else {
+    mistakes += 1;
+    card.wrongFlash = 1;
+    card.grabbed = false;
+    addFloater('ลองใหม่! 🤔', bin.x+bin.w/2, bin.y, '#E85D5D');
+    addParticles(bin.x+bin.w/2, bin.y, '#E85D5D');
+  }
+  scorePill.textContent = score;
+  layoutTray();
+  checkStageComplete();
+}
+
+function checkStageComplete(){
+  if(cards.every(c=>c.placed)){
+    running = false;
+    let stars = mistakes===0 ? 3 : (mistakes<=2 ? 2 : 1);
+    stageStars[curStageIdx] = Math.max(stageStars[curStageIdx], stars);
+    clearTitle.textContent = `ผ่านด่าน ${curStageIdx+1}! 🎉`;
+    clearStars.textContent = '⭐'.repeat(stars) + '☆'.repeat(3-stars);
+    clearDetail.textContent = `คะแนน ${score} — ใส่ผิด ${mistakes} ครั้ง`;
+    document.getElementById('nextStageBtn').style.display = (curStageIdx<STAGES.length-1) ? 'inline-block':'none';
+    clearOverlay.classList.remove('hidden');
+  }
+}
+
+hintBtn.addEventListener('click', ()=>{
+  if(hintsLeft<=0) return;
+  const remaining = cards.filter(c=>!c.placed);
+  if(remaining.length===0) return;
+  const target = remaining[Math.floor(Math.random()*remaining.length)];
+  target.hintFlash = 1.6;
+  hintsLeft -= 1;
+  hintCountEl.textContent = hintsLeft;
+  hintBtn.disabled = hintsLeft<=0;
+});
+
+document.getElementById('backToMapBtn').addEventListener('click', ()=>{
+  clearOverlay.classList.add('hidden');
+  startOverlay.classList.remove('hidden');
+  buildStageMenu();
+});
+document.getElementById('nextStageBtn').addEventListener('click', ()=>{
+  loadStage(curStageIdx+1);
+});
+
+/* ---------------- Draw loop ---------------- */
+let running = false;
+function roundRect(c,x,y,w,h,r){
+  c.beginPath(); c.moveTo(x+r,y);
+  c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath();
+}
+
+let lastTs=0;
+function frame(ts){
+  const dt = Math.min(0.04,(ts-lastTs)/1000||0); lastTs=ts;
+  draw(dt);
+  requestAnimationFrame(frame);
+}
+
+function draw(dt){
+  ctx.clearRect(0,0,W,H);
+  if(videoEl.readyState>=2){
+    ctx.save(); ctx.translate(W,0); ctx.scale(-1,1);
+    ctx.drawImage(videoEl,0,0,W,H); ctx.restore();
+    ctx.fillStyle='rgba(60,120,110,.12)'; ctx.fillRect(0,0,W,H);
+  } else { ctx.fillStyle='#BEEAF2'; ctx.fillRect(0,0,W,H); }
+
+  if(!running || !curStage) return;
+
+  const bins = getBins();
+  bins.forEach(b=>{
+    ctx.save();
+    ctx.fillStyle='rgba(255,255,255,.85)';
+    roundRect(ctx,b.x,b.y,b.w,b.h,18); ctx.fill();
+    ctx.lineWidth=5; ctx.strokeStyle=b.color;
+    roundRect(ctx,b.x,b.y,b.w,b.h,18); ctx.stroke();
+    ctx.font='32px sans-serif'; ctx.textAlign='center';
+    ctx.fillText(b.icon,b.x+b.w/2,b.y+38);
+    ctx.font="700 14px 'Baloo 2', sans-serif"; ctx.fillStyle='#1F2A2E';
+    ctx.fillText(b.label,b.x+b.w/2,b.y+64);
+    ctx.restore();
+  });
+
+  cards.forEach(card=>{
+    if(card.placed) return;
+
+    if(card.grabbed && handPoint){
+      card.x = handPoint.x; card.y = handPoint.y;
+      if(!pinching){
+        const bin = bins.find(b=>card.x>b.x && card.x<b.x+b.w && card.y>b.y-10 && card.y<b.y+b.h);
+        if(bin){ resolveDrop(card, bin); }
+        else { card.grabbed=false; }
+      }
+    } else if(!card.grabbed){
+      card.x += (card.homeX-card.x)*Math.min(1,dt*10);
+      card.y += (card.homeY-card.y)*Math.min(1,dt*10);
+      if(handPoint && pinching){
+        const dx=handPoint.x-card.x, dy=handPoint.y-card.y;
+        if(Math.sqrt(dx*dx+dy*dy) < 44) card.grabbed = true;
+      }
+    }
+
+    ctx.save();
+    let shakeX = 0;
+    if(card.wrongFlash>0){
+      shakeX = Math.sin(card.wrongFlash*40)*6;
+      card.wrongFlash -= dt*2.2;
+    }
+    ctx.translate(card.x+shakeX, card.y);
+    // card background
+    const size = card.grabbed? 64:56;
+    ctx.fillStyle = card.hintFlash>0 ? 'rgba(255,201,74,.9)' : 'rgba(255,255,255,.9)';
+    roundRect(ctx,-size/2,-size/2,size,size,14); ctx.fill();
+    if(card.hintFlash>0){
+      ctx.lineWidth=4; ctx.strokeStyle='#FFA53E';
+      roundRect(ctx,-size/2,-size/2,size,size,14); ctx.stroke();
+      card.hintFlash -= dt;
+    }
+    ctx.font=`${card.grabbed?38:32}px sans-serif`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    if(card.grabbed){ ctx.shadowColor='rgba(255,255,255,.8)'; ctx.shadowBlur=16; }
+    ctx.fillText(card.e,0,2);
+    ctx.restore();
+  });
+
+  floaters.forEach(f=>{ f.y-=40*dt; f.life-=dt*0.9; });
+  floaters = floaters.filter(f=>f.life>0);
+  floaters.forEach(f=>{
+    ctx.save(); ctx.globalAlpha=Math.max(f.life,0);
+    ctx.font="800 20px 'Baloo 2', sans-serif"; ctx.fillStyle=f.color; ctx.textAlign='center';
+    ctx.fillText(f.text,f.x,f.y); ctx.restore();
+  });
+
+  particles.forEach(p=>{ p.x+=p.vx*dt; p.y+=p.vy*dt; p.life-=dt*1.4; });
+  particles = particles.filter(p=>p.life>0);
+  particles.forEach(p=>{
+    ctx.save(); ctx.globalAlpha=Math.max(p.life,0);
+    ctx.fillStyle=p.color; ctx.beginPath(); ctx.arc(p.x,p.y,4,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  });
+
+  if(handPoint){
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(handPoint.x,handPoint.y,pinching?16:12,0,Math.PI*2);
+    ctx.fillStyle = pinching?'rgba(255,201,74,.9)':'rgba(255,255,255,.75)';
+    ctx.shadowColor = pinching?'#FFC94A':'#fff'; ctx.shadowBlur=16;
+    ctx.fill(); ctx.lineWidth=3; ctx.strokeStyle='#fff'; ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/* ---------------- Camera + Hands ---------------- */
+async function listCameras(){
+  try{
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const cams = devices.filter(d=>d.kind==='videoinput');
+    camSelect.innerHTML='';
+    cams.forEach((c,i)=>{
+      const opt=document.createElement('option');
+      opt.value=c.deviceId; opt.textContent=c.label||`กล้อง ${i+1}`;
+      camSelect.appendChild(opt);
+    });
+  }catch(e){ console.warn(e); }
+}
+let currentStream=null;
+async function startCamera(deviceId){
+  if(currentStream) currentStream.getTracks().forEach(t=>t.stop());
+  const constraints={ video: deviceId?{deviceId:{exact:deviceId}}:{facingMode:'user'}, audio:false };
+  currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+  videoEl.srcObject = currentStream; await videoEl.play();
+  await listCameras();
+}
+camSelect.addEventListener('change', ()=>startCamera(camSelect.value));
+
+const hands = new Hands({locateFile:(f)=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+hands.setOptions({maxNumHands:1, modelComplexity:1, minDetectionConfidence:0.6, minTrackingConfidence:0.6});
+hands.onResults((results)=>{
+  if(results.multiHandLandmarks && results.multiHandLandmarks.length>0){
+    const lm=results.multiHandLandmarks[0];
+    const indexTip=lm[8], thumbTip=lm[4];
+    handPoint = { x: W-indexTip.x*W, y: indexTip.y*H };
+    const dx=indexTip.x-thumbTip.x, dy=indexTip.y-thumbTip.y;
+    pinching = Math.sqrt(dx*dx+dy*dy) < PINCH_THRESH;
+  } else { handPoint=null; pinching=false; }
+});
+async function processFrame(){
+  if(videoEl.readyState>=2){ await hands.send({image:videoEl}); }
+  requestAnimationFrame(processFrame);
+}
+
+(async function init(){
+  buildStageMenu();
+  await startCamera(null);
+  await listCameras();
+  processFrame();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
